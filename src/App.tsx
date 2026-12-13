@@ -1,6 +1,5 @@
-
 import { useEffect } from "react";
-import { HashRouter, Link, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { HashRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { CRMProvider, useCRM } from "./context/CRMContext";
 import { CRMModal } from "./components/CRMModal";
 import HomePage, { AppointmentsPage } from "./pages/HomePage";
@@ -11,6 +10,7 @@ import { AnalyticsSection } from "./components/AnalyticsSection";
 import ClientsPage from "./pages/ClientsPage";
 import ClientDetailsPage from "./pages/ClientDetailsPage";
 import type { EntityKind } from "./types";
+import BookingPage from "./pages/BookingPage";
 import "./App.css";
 
 // общая часть сайта: боковое меню, шапка и панель быстрого доступа
@@ -65,6 +65,7 @@ function Layout() {
             <div className="profile">
               <div className="profile-avatar">А</div>
               <span>Администратор</span>
+              <Link to="/booking">Аккаунт</Link>
             </div>
           </div>
         </header>
@@ -140,12 +141,20 @@ function CatalogPage({ kind }: { kind: "master" | "service" }) {
   );
 }
 
+function AdminLayout() {
+  const mockMode = import.meta.env.VITE_API_URL === "http://localhost:3001";
+  if (!mockMode && (sessionStorage.getItem("beautycrm.role") !== "admin" || !sessionStorage.getItem("beautycrm.token"))) {
+    return <Navigate to="/booking" replace />;
+  }
+  return <CRMProvider><Layout /></CRMProvider>;
+}
+
 export default function App() {
   return (
     <HashRouter>
-      <CRMProvider>
         <Routes>
-          <Route element={<Layout />}>
+          <Route path="/booking" element={<BookingPage />} />
+          <Route element={<AdminLayout />}>
             <Route element={<CRMDataLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/appointments" element={<AppointmentsPage />} />
@@ -158,7 +167,6 @@ export default function App() {
             <Route path="/clients/:id" element={<ClientDetailsPage />} />
           </Route>
         </Routes>
-      </CRMProvider>
     </HashRouter>
   );
 }

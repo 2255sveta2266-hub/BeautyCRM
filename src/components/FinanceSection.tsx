@@ -9,7 +9,7 @@ export function FinanceSection() {
 
   // сумма цен услуг по списку записей
   const sum = (items: Appointment[]) =>
-    items.reduce((acc, a) => acc + (crm.services.find((s) => s.id === a.serviceId)?.price ?? 0), 0);
+    items.reduce((acc, a) => acc + (a.priceAtBooking ?? crm.services.find((s) => s.id === a.serviceId)?.price ?? 0), 0);
 
   const completed = crm.appointments.filter((a) => a.status === "completed");
   const planned = crm.appointments.filter((a) => a.status === "pending" || a.status === "confirmed");
@@ -17,8 +17,8 @@ export function FinanceSection() {
   const average = completed.length ? Math.round(revenue / completed.length) : 0;
 
   const items = [
-    { label: "Выручка", value: money(revenue) },
-    { label: "Ожидаемая выручка", value: money(sum(planned)) },
+    { label: "Стоимость завершённых визитов", value: money(revenue) },
+    { label: "Стоимость предстоящих визитов", value: money(sum(planned)) },
     { label: "Средний чек", value: money(average) },
   ];
 

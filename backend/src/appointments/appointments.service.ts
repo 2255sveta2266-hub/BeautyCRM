@@ -1,65 +1,44 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { InMemoryService } from "../common/in-memory.service";
-import { ClientsService } from "../clients/clients.service";
-import { MastersService } from "../masters/masters.service";
-import { ServicesService } from "../services/services.service";
+import { db } from "../common/database";
+import { PostgresService } from "../common/postgres.service";
 import { Appointment } from "./entities/appointment.entity";
 import { CreateAppointmentDto } from "./dto/create-appointment.dto";
-import { UpdateAppointmentDto } from "./dto/update-appointment.dto";
-
-// салон работает с 09:00 до 21:00
-const WORK_START = "09:00";
-const WORK_END = "21:00";
 
 @Injectable()
-export class AppointmentsService extends InMemoryService<Appointment> {
-  constructor(
-    private readonly clientsService: ClientsService,
-    private readonly mastersService: MastersService,
-    private readonly servicesService: ServicesService,
-  ) {
-    super("Запись");
+export class AppointmentsService extends PostgresService<Appointment> {
+  constructor() {
+    super("appointments", ["clientId", "masterId", "serviceId", "date", "time", "status", "comment"], "id, \"clientId\", \"masterId\", \"serviceId\", to_char(date, 'YYYY-MM-DD') AS date, left(time::text, 5) AS time, status, comment, \"priceAtBooking\"::float8 AS \"priceAtBooking\", \"durationAtBooking\"");
   }
 
-  create(dto: CreateAppointmentDto): Appointment {
-    const data = { ...dto, status: dto.status ?? "pending" };
-    this.checkRules(data);
-    return super.create(data);
+  create(dto: CreateAppointmentDto) {
+    return super.create({ ...dto, status: dto.status ?? "pending" });
   }
 
-  // для проверки объединяем старую запись с новыми полями
-  update(id: number, dto: UpdateAppointmentDto): Appointment {
-    this.checkRules({ ...this.findOne(id), ...dto }, id);
-    return super.update(id, dto);
-  }
-
-  // проверяем связанные объекты, часы работы и занятость мастера
-  private checkRules(data: Omit<Appointment, "id">, selfId?: number): void {
-    if (!this.clientsService.has(data.clientId)) {
-      throw new BadRequestException(`клиента с id ${data.clientId} не существует`);
+  async freeTimes(masterId: number, serviceId: number, date: string, futureOnly: boolean, excludeId?: number) {
+    const day = new Date(date + "T00:00:00Z");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) {
+      throw new BadRequestException("Выбери дату в календаре.");
     }
-    if (!this.mastersService.has(data.masterId)) {
-      throw new BadRequestException(`мастера с id ${data.masterId} не существует`);
-    }
-    if (!this.servicesService.has(data.serviceId)) {
-      throw new BadRequestException(`услуги с id ${data.serviceId} не существует`);
-    }
-    if (data.time < WORK_START || data.time > WORK_END) {
-      throw new BadRequestException(`время работы салона: ${WORK_START}–${WORK_END}`);
+    const ids = excludeId === undefined ? [masterId, serviceId] : [masterId, serviceId, excludeId];
+    if (!ids.every(id => Number.isInteger(id) && id > 0 && id <= 2147483647)) {
+      throw new BadRequestException("Проверь выбранного мастера, услугу и запись.");
     }
 
-    // у отменённой записи время уже не занято
-    if (data.status === "cancelled") return;
-    const busy = this.items.some(
-      (a) =>
-        a.id !== selfId &&
-        a.masterId === data.masterId &&
-        a.date === data.date &&
-        a.time === data.time &&
-        a.status !== "cancelled",
-    );
-    if (busy) {
-      throw new BadRequestException("у этого мастера уже есть запись на выбранное время");
-    }
+    const result = await db.query<{ time: string }>(`
+      SELECT to_char(slot, 'HH24:MI') AS time
+      FROM services chosen
+      LEFT JOIN appointments old ON old.id = $5::integer AND old."serviceId" = chosen.id
+      CROSS JOIN LATERAL generate_series(
+        $3::date + TIME '09:00', $3::date + TIME '20:45', INTERVAL '15 minutes'
+      ) slot
+      WHERE chosen.id = $2
+        AND EXISTS (SELECT 1 FROM master_services WHERE "masterId" = $1 AND "serviceId" = $2)
+        AND (NOT $4::boolean OR slot > (now() AT TIME ZONE 'Asia/Irkutsk'))
+        AND fits_master_hours($1, $3::date, slot::time, COALESCE(old."durationAtBooking", chosen.duration))
+        AND appointment_interval_free($1, $3::date, slot::time, COALESCE(old."durationAtBooking", chosen.duration), $5)
+      ORDER BY slot
+    `, [masterId, serviceId, date, futureOnly, excludeId ?? null]);
+    return result.rows.map(row => row.time);
   }
+
 }

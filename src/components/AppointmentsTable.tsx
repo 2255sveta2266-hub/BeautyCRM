@@ -1,14 +1,11 @@
 import { useState } from "react";
 import { useCRM } from "../context/CRMContext";
 import { statusClasses, statusLabels, nameById } from "../utils/format";
-import type { Appointment, AppointmentStatus } from "../types";
+import type { Appointment } from "../types";
 
 interface AppointmentsTableProps {
   appointments: Appointment[];
 }
-
-// порядок, в котором меняется статус по нажатию
-const statusOrder: AppointmentStatus[] = ["pending", "confirmed", "completed", "cancelled"];
 
 // таблица записей со сменой статуса, изменением и удалением
 export function AppointmentsTable({ appointments }: AppointmentsTableProps) {
@@ -17,23 +14,12 @@ export function AppointmentsTable({ appointments }: AppointmentsTableProps) {
 
   // удаление записи с подтверждением
   async function removeAppointment(id: number) {
-    if (!window.confirm("Удалить запись?")) return;
+    if (!window.confirm("Удалить запись без возможности восстановить её? Для сохранения истории выбери статус «Отменена».")) return;
     try {
       setActionError("");
       await crm.remove("appointment", id);
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Ошибка удаления.");
-    }
-  }
-
-  // по нажатию на статус переключаем его на следующий
-  async function cycleStatus(id: number, status: AppointmentStatus) {
-    const next = statusOrder[(statusOrder.indexOf(status) + 1) % statusOrder.length];
-    try {
-      setActionError("");
-      await crm.save("appointment", { status: next }, id);
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Ошибка изменения статуса.");
     }
   }
 
@@ -75,14 +61,7 @@ export function AppointmentsTable({ appointments }: AppointmentsTableProps) {
                   <td>{nameById(crm.services, a.serviceId, "Услуга удалена")}</td>
                   <td>{nameById(crm.masters, a.masterId, "Мастер удалён")}</td>
                   <td>
-                    <button
-                      type="button"
-                      title="Сменить статус"
-                      className={`status ${statusClasses[a.status]}`}
-                      onClick={() => void cycleStatus(a.id, a.status)}
-                    >
-                      {statusLabels[a.status]}
-                    </button>
+                    <span className={`status ${statusClasses[a.status]}`}>{statusLabels[a.status]}</span>
                   </td>
                   <td className="row-actions">
                     <button type="button" className="icon-button" title="Изменить" onClick={() => crm.openForm("appointment", a.id)}>

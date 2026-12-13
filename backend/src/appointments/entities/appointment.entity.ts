@@ -27,6 +27,12 @@ export class Appointment {
   @ApiProperty({ enum: appointmentStatuses, example: "pending" })
   status: AppointmentStatus;
 
+  @ApiProperty({ example: 1500 })
+  priceAtBooking?: number;
+
+  @ApiProperty({ example: 60 })
+  durationAtBooking?: number;
+
   @ApiPropertyOptional({ example: "красный лак" })
   comment?: string;
 }

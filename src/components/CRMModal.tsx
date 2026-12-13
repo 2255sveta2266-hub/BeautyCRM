@@ -3,6 +3,16 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { useCRM } from "../context/CRMContext";
 import type { AppointmentStatus, EntityKind } from "../types";
+import { request } from "../services/api";
+import { statusLabels } from "../utils/format";
+
+const transitions: Record<AppointmentStatus, AppointmentStatus[]> = {
+  pending: ["pending", "confirmed", "cancelled"],
+  confirmed: ["confirmed", "completed", "cancelled"],
+  completed: ["completed"],
+  cancelled: ["cancelled"],
+};
+const mockMode = import.meta.env.VITE_API_URL === "http://localhost:3001";
 
 // подписи для заголовка общего окна
 const titles: Record<EntityKind, string> = {
@@ -271,6 +281,31 @@ export function CRMModal() {
     return () => document.removeEventListener("keydown", handle);
   }, [editing, closeForm]);
 
+  const original = editing?.kind === "appointment" ? crm.appointments.find(a => a.id === editing.id) : undefined;
+  const terminal = original?.status === "completed" || original?.status === "cancelled";
+  const [availability, setAvailability] = useState<{ query: string; times?: string[]; error?: string }>();
+  const { masterId, serviceId, date } = form;
+  const slotQuery = !mockMode && editing?.kind === "appointment" && !terminal && masterId && serviceId && date
+    ? new URLSearchParams({
+        masterId: String(masterId), serviceId: String(serviceId), date: String(date),
+        ...(original ? { appointmentId: String(original.id) } : {}),
+      }).toString()
+    : "";
+  const currentSlots = availability?.query === slotQuery ? availability : undefined;
+  const keepsOriginal = Boolean(original && Number(masterId) === original.masterId &&
+    Number(serviceId) === original.serviceId && date === original.date && form.time === original.time);
+  const statusOptions = original ? transitions[original.status] : (["pending", "confirmed"] as const);
+
+  useEffect(() => {
+    if (!slotQuery) return;
+    let active = true;
+    request<string[]>(`/appointments/slots?${slotQuery}`).then(
+      times => { if (active) setAvailability({ query: slotQuery, times }); },
+      error => { if (active) setAvailability({ query: slotQuery, error: error instanceof Error ? error.message : "Не удалось получить время." }); },
+    );
+    return () => { active = false; };
+  }, [slotQuery]);
+
   if (!editing) return null;
 
   // сохраняем текущую форму отдельно, чтобы она оставалась доступна внутри submit
@@ -278,7 +313,12 @@ export function CRMModal() {
   const kind = currentEditing.kind;
 
   const set = (key: string, value: string | boolean) => {
-    setForm((previous) => ({ ...previous, [key]: value }));
+    setForm(previous => ({
+      ...previous,
+      ...(currentEditing.kind === "appointment" && !mockMode && ["masterId", "serviceId", "date"].includes(key)
+        ? { time: "" } : {}),
+      [key]: value,
+    }));
   };
 
   const input = (
@@ -376,6 +416,10 @@ export function CRMModal() {
 
         const date = String(form.date);
         const time = String(form.time);
+
+        if (!mockMode && !keepsOriginal && !currentSlots?.times?.includes(time)) {
+          throw new Error("Выбери свободное время из списка.");
+        }
 
         if (time < "09:00" || time > "21:00") {
           throw new Error("Время работы салона: 09:00–21:00.");
@@ -542,7 +586,7 @@ export function CRMModal() {
                 placeholder="Поиск по имени или специализации..."
                 options={masterOptions}
                 value={String(form.masterId ?? "")}
-                onChange={(value) => set("masterId", value)}
+                onChange={(value) => { if (!terminal) set("masterId", value); }}
               />
 
               <SearchableSelect
@@ -551,11 +595,33 @@ export function CRMModal() {
                 placeholder="Поиск по названию услуги..."
                 options={serviceOptions}
                 value={String(form.serviceId ?? "")}
-                onChange={(value) => set("serviceId", value)}
+                onChange={(value) => { if (!terminal) set("serviceId", value); }}
               />
 
-              {input("Дата", "date", "date")}
-              {input("Время", "time", "time")}
+              {terminal ? (
+                <p className="form-message full-width">Дата и время визита: {original.date} · {original.time}</p>
+              ) : (
+                <>
+                  {input("Дата", "date", "date")}
+                  {mockMode ? input("Время", "time", "time") : (
+                    <div className="form-field">
+                      <label htmlFor="crm-available-time">Свободное время</label>
+                      <select id="crm-available-time" required value={String(form.time ?? "")}
+                        disabled={!currentSlots?.times?.length && !keepsOriginal}
+                        onChange={event => set("time", event.target.value)}>
+                        <option value="">Выбери время</option>
+                        {keepsOriginal && !currentSlots?.times?.includes(original!.time) && (
+                          <option value={original!.time}>{original!.time} (текущее)</option>
+                        )}
+                        {currentSlots?.times?.map(time => <option key={time} value={time}>{time}</option>)}
+                      </select>
+                      {slotQuery && !currentSlots && <span role="status">Загружаем свободное время…</span>}
+                      {currentSlots?.error && <span role="alert">{currentSlots.error}</span>}
+                      {currentSlots?.times?.length === 0 && <span>На эту дату свободного времени нет.</span>}
+                    </div>
+                  )}
+                </>
+              )}
 
               <div className="form-field">
                 <label htmlFor="crm-status">Статус</label>
@@ -564,10 +630,7 @@ export function CRMModal() {
                   value={String(form.status ?? "pending")}
                   onChange={(event) => set("status", event.target.value)}
                 >
-                  <option value="pending">Ожидает</option>
-                  <option value="confirmed">Подтверждена</option>
-                  <option value="completed">Завершена</option>
-                  <option value="cancelled">Отменена</option>
+                  {statusOptions.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}
                 </select>
               </div>
 

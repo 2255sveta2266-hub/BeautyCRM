@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -24,6 +25,7 @@ import { CreateServiceDto } from "./dto/create-service.dto";
 import { UpdateServiceDto } from "./dto/update-service.dto";
 
 // контроллер только принимает запрос и передаёт работу сервису
+@ApiBearerAuth()
 @ApiTags("services")
 @Controller("services")
 export class ServicesController {
@@ -67,6 +69,6 @@ export class ServicesController {
   @ApiNoContentResponse({ description: "Удалено" })
   @ApiNotFoundResponse({ description: "Услуга не найдена" })
   remove(@Param("id", ParseIntPipe) id: number) {
-    this.servicesService.remove(id);
+    return this.servicesService.remove(id);
   }
 }

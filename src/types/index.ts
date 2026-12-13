@@ -8,7 +8,7 @@ export interface Master { id: number; name: string; specialization: string; }
 // услуга с ценой и длительностью
 export interface Service { id: number; name: string; price: number; duration: number; }
 // запись связывает клиента, мастера и выбранную услугу
-export interface Appointment { id: number; clientId: number; masterId: number; serviceId: number; date: string; time: string; status: AppointmentStatus; comment?: string; }
+export interface Appointment { id: number; clientId: number; masterId: number; serviceId: number; date: string; time: string; status: AppointmentStatus; comment?: string; priceAtBooking?: number; durationAtBooking?: number; }
 // тип сущности нужен общей форме добавления и редактирования
 export type EntityKind = "client" | "master" | "service" | "appointment";
 

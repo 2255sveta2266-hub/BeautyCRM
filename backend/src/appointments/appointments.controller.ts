@@ -8,9 +8,11 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -24,6 +26,7 @@ import { CreateAppointmentDto } from "./dto/create-appointment.dto";
 import { UpdateAppointmentDto } from "./dto/update-appointment.dto";
 
 // контроллер только принимает запрос и передаёт работу сервису
+@ApiBearerAuth()
 @ApiTags("appointments")
 @Controller("appointments")
 export class AppointmentsController {
@@ -34,6 +37,12 @@ export class AppointmentsController {
   @ApiOkResponse({ type: [Appointment] })
   findAll() {
     return this.appointmentsService.findAll();
+  }
+
+  @Get("slots")
+  slots(@Query("masterId") master: string, @Query("serviceId") service: string,
+        @Query("date") date: string, @Query("appointmentId") id?: string) {
+    return this.appointmentsService.freeTimes(Number(master), Number(service), date, false, id === undefined ? undefined : Number(id));
   }
 
   @Get(":id")
@@ -67,6 +76,6 @@ export class AppointmentsController {
   @ApiNoContentResponse({ description: "Удалено" })
   @ApiNotFoundResponse({ description: "Запись не найдена" })
   remove(@Param("id", ParseIntPipe) id: number) {
-    this.appointmentsService.remove(id);
+    return this.appointmentsService.remove(id);
   }
 }

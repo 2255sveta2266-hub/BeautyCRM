@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useCRM } from "../context/CRMContext";
+import { ClientProfileMerge } from "../components/ClientProfileMerge";
 import { clientsApi } from "../services/api";
 import type { Client } from "../types";
 
@@ -137,6 +138,7 @@ export default function ClientDetailsPage() {
         <dt>Всего записей</dt>
         <dd>{visits.length}</dd>
       </dl>
+      <ClientProfileMerge key={client.id} client={client} />
 
       <h3 className="subheading">История записей</h3>
 

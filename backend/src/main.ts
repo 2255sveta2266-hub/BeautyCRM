@@ -1,9 +1,13 @@
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { db } from "./common/database";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
+  if (!process.env.DATABASE_URL) throw new Error("Укажи DATABASE_URL перед запуском NestJS.");
+  await db.query("SELECT 1 FROM sessions LIMIT 1");
+  await db.query('SELECT "priceAtBooking", "durationAtBooking" FROM appointments LIMIT 0');
   const app = await NestFactory.create(AppModule);
 
   // разрешаем запросы с адреса фронтенда (vite)
@@ -19,6 +23,7 @@ async function bootstrap() {
     .setTitle("BeautyCRM API")
     .setDescription("серверная часть crm для салона красоты: клиенты, мастера, услуги и записи")
     .setVersion("1.0")
+    .addBearerAuth()
     .build();
   SwaggerModule.setup("api/docs", app, SwaggerModule.createDocument(app, config));
 
